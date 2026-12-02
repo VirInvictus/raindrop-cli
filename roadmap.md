@@ -324,3 +324,8 @@ rd.json disposition: the file was deleted (never tracked) and `rd.json` now sits
       removal batch (tag_message.txt, the .gitignore prune, the no_sleep
       fixture, the dead _CODES bold/dim entries, the dead re-check branch
       in plan_sync). Status quo preserved until answered.
+
+## Maintenance
+
+- [x] Validate bulk targeting options and reject invalid UTF-8 in batch add.
+      Shipped in v0.7.1 (2026-12-02, issues #1 and #2).

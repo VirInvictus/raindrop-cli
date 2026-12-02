@@ -208,8 +208,9 @@ rd import pocket.html --create -c 12345      # import an export file
 ```
 
 `add` auto-parses page metadata (title, cover, type) in the background unless you
-pass `--no-parse`. When you supply only a URL, a title is fetched for you. In
-`--file`/`--stdin` batch mode the per-item flags (`--title`, `--tags`,
+pass `--no-parse`. When you supply only a URL, a title is fetched for you.
+Batch mode (`--file` or `--stdin`) reads UTF-8 input. Invalid UTF-8 exits with
+code 1 before any write. The per-item flags (`--title`, `--tags`,
 `--excerpt`, `--note`, `--important`) are **rejected** with an error (one value
 cannot sensibly stamp a list of URLs; add such items individually); `--no-parse`
 is honored and applies to the whole batch.
@@ -258,8 +259,11 @@ Notes:
   specific tag from every raindrop, use `rd tags rm <tag>`.
 - Explicit ids and `--from` are mutually exclusive: the batch endpoints ignore
   an id list, so `rd rm 5 --from 111` would trash all of collection 111 and
-  never touch id 5. Passing both is rejected as a usage error, and so is
-  `--from 0` (the batch endpoints do not support the all-collection id).
+  never touch id 5. Passing both, passing neither, passing `--from 0`, passing
+  `-s/--search` or `-n/--nested` in id mode, passing `--permanent` with
+  `rd rm --from`, or passing an explicitly blank/whitespace `-s/--search` are
+  all rejected before any API call. Omit `-s` when you intentionally want to
+  target the whole collection.
 - `rm --permanent` deletes via the documented two-step (to Trash, then from
   Trash). Deleting a raindrop that is already in Trash also removes it
   permanently.
@@ -563,7 +567,7 @@ uv run ruff check src tests       # lint
 uv run ruff format src tests      # format
 ```
 
-Project docs: `CLAUDE.md` is the full Raindrop API reference and codebase map;
+Project docs: `AGENTS.md` is the full Raindrop API reference and codebase map;
 `spec.md` is the CLI contract; `roadmap.md` tracks phases; `patchnotes.md` is the
 changelog. The version lives in a single `VERSION` file.
 

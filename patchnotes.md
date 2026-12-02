@@ -2,6 +2,32 @@
 
 Newest at the top.
 
+## v0.7.1 (2026-12-02)
+
+**CLI fixes for bulk operations and batch imports (issues #1 and #2).**
+
+*   **Fixed: `rm`, `mv`, and `tag` now reject incompatible mode flags and blank
+    search filters before issuing any request (#1).** `-s/--search` defaulted
+    to `""`, erasing the difference between omitting the filter and passing an
+    explicitly empty or whitespace-only string (`-s ""`), which silently
+    broadened a filtered scope operation into a whole-collection write. In
+    addition, id mode ignored `-s/--search` and `-n/--nested`, `rm --from`
+    ignored `--permanent`, and `tag` accepted neither ids nor `--from`. All
+    three commands now share one target validator that rejects these
+    combinations with exit 1 and zero API calls while preserving omitted `-s`
+    as the deliberate unfiltered scope form under the existing confirmation
+    rules.
+*   **Fixed: `rd add --file` and `--stdin` reject invalid UTF-8 (#2).** Both
+    inputs now use strict UTF-8 decoding. Invalid input produces an exit-1
+    diagnostic naming the source and the UTF-8 requirement. `--json` emits
+    one `{"error": ...}` document. The batch is rejected before any bookmark
+    is submitted.
+*   **Docs and release housekeeping.** Updated `spec.md`, `README.md`, and
+    `AGENTS.md` to document the validated bulk-option contract, UTF-8 batch
+    input handling, and the `AGENTS.md` guidance filename; also carries the
+    post-0.7.0 CI and release-workflow hardening (SHA-pinned publish actions
+    and deterministic annotated-tag Release notes).
+
 ## v0.7.0 (2026-09-15)
 
 **The Final Blitz release: the 2026-09-13 final audit's worklist executed.

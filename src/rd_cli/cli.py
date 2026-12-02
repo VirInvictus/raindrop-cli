@@ -211,12 +211,14 @@ def _add_raindrop_commands(sub, common):
         type=int,
         help="scope: remove all raindrops in this collection",
     )
-    p.add_argument("-s", "--search", default="", help="scope: filter by search query")
+    p.add_argument("-s", "--search", default=None, help="scope: filter by search query")
     p.add_argument(
         "-n", "--nested", action="store_true", help="scope: include nested collections"
     )
     p.add_argument(
-        "--permanent", action="store_true", help="delete permanently (skip trash)"
+        "--permanent",
+        action="store_true",
+        help="permanently delete explicit raindrop ids",
     )
 
     p = _p(sub, "mv", common, commands.cmd_mv, help="move raindrop(s) to a collection")
@@ -228,7 +230,7 @@ def _add_raindrop_commands(sub, common):
         type=int,
         help="scope: move all raindrops from this source collection",
     )
-    p.add_argument("-s", "--search", default="", help="scope: filter by search query")
+    p.add_argument("-s", "--search", default=None, help="scope: filter by search query")
     p.add_argument(
         "-n", "--nested", action="store_true", help="scope: include nested collections"
     )
@@ -244,7 +246,7 @@ def _add_raindrop_commands(sub, common):
         type=int,
         help="scope: apply to all raindrops in this collection",
     )
-    p.add_argument("-s", "--search", default="", help="scope: filter by search query")
+    p.add_argument("-s", "--search", default=None, help="scope: filter by search query")
     p.add_argument(
         "-n", "--nested", action="store_true", help="scope: include nested collections"
     )
@@ -806,10 +808,10 @@ def main(argv: list[str] | None = None) -> int:
         else:
             output.error(str(exc))
         return 1
-    except (OSError, json.JSONDecodeError) as exc:
-        # Command-boundary catch: a missing input file, an unwritable -o path,
-        # or a non-JSON 200 body must surface as a clean handled error, not a
-        # raw traceback.
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        # Command-boundary catch: a missing input file, an invalid UTF-8 stream,
+        # an unwritable -o path, or a non-JSON 200 body must surface as a clean
+        # handled error, not a raw traceback.
         if getattr(args, "json", False):
             output.emit_json({"error": str(exc)})
         else:

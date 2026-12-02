@@ -2,10 +2,10 @@
 
 The contract for `rd`, a stdlib-only command-line client for Raindrop.io. This
 document defines behavior that callers (humans and scripts) may rely on. The
-API-side reference (endpoints, fields, quirks) lives in `CLAUDE.md`; this file
+API-side reference (endpoints, fields, quirks) lives in `AGENTS.md`; this file
 covers the CLI contract.
 
-Version: see `VERSION`. Status: `0.7.0`. Raindrop is the primary backend;
+Version: see `VERSION`. Status: `0.7.1`. Raindrop is the primary backend;
 Pinboard support (`rd pinboard`) and a two-way additive `rd sync` between the two
 services landed in 0.2.0 and 0.3.0.
 
@@ -104,11 +104,11 @@ UTF-8 JSON document (indented) on stdout, and nothing else. Shapes:
 
 JSON objects are passed through from the API unchanged. Per Raindrop's docs,
 responses may contain undocumented fields; do not rely on fields not listed in
-`CLAUDE.md`.
+`AGENTS.md`.
 
 ## Commands
 
-Raindrop verbs are top-level; other resources are grouped. See `CLAUDE.md` for
+Raindrop verbs are top-level; other resources are grouped. See `AGENTS.md` for
 the full tree and `rd --help` / `rd <group> --help` for flags. Stable command
 names and their meaning:
 
@@ -119,9 +119,10 @@ names and their meaning:
   `--permanent`) opens the permanent copy instead (PRO), `--print` emits the
   URL and launches nothing. `--json` resolves and prints without launching.
 - `add <url>`: create (auto-parses metadata unless `--no-parse`; default
-  collection is Unsorted, `-1`). `--file`/`--stdin` batch-creates many URLs;
-  there the per-item flags (`--title`, `--tags`, `--excerpt`, `--note`,
-  `--important`) are rejected and `--no-parse` applies to the whole batch.
+  collection is Unsorted, `-1`). `--file`/`--stdin` batch-creates many URLs
+  from UTF-8 input (invalid UTF-8 fails cleanly before any write); there the
+  per-item flags (`--title`, `--tags`, `--excerpt`, `--note`, `--important`)
+  are rejected and `--no-parse` applies to the whole batch.
 - `edit <id>`: update fields (`--important`/`--not-important` tri-state).
 - `rm <ids...>`: move to Trash; `--permanent` deletes for good; `--from
   <collection> [-s search]` removes a whole scope in one batch call.
@@ -136,9 +137,13 @@ names and their meaning:
 **id-list vs scope.** `mv`/`rm`/`tag` with explicit ids loop the single-item
 endpoints (correct regardless of each item's collection). With `--from` they use
 the batch endpoints, which require a real source collection (`0` is unsupported)
-and only affect raindrops actually in that scope. Explicit ids and `--from` are
-mutually exclusive: the batch endpoints ignore an id list, so passing both is a
-usage error, never a silent scope.
+and only affect raindrops actually in that scope. Every invocation must supply
+either explicit ids or `--from` (never both and never neither). Scope-only
+flags (`-s/--search`, `-n/--nested`) are rejected in id mode, `--permanent` on
+`rm` is rejected in `--from` scope mode, and an explicitly blank or
+whitespace-only `-s/--search` is rejected before any count or write rather than
+broadening to the whole collection (omit `-s` for an unfiltered collection-wide
+scope).
 
 **`--dry-run`** (global) logs the method and payload of every write to stderr
 and makes no API call; reads still run, so a plan can be built safely first.

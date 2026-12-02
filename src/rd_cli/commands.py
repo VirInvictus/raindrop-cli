@@ -223,7 +223,11 @@ def cmd_open(client: RaindropClient, args: Any) -> int:
 
 
 def cmd_add(client: RaindropClient, args: Any) -> int:
-    urls = _collect_urls(args)
+    try:
+        urls = _collect_urls(args)
+    except UnicodeDecodeError as exc:
+        source = "stdin" if getattr(args, "stdin", False) else args.file
+        return _fail(args, f"could not read {source}: input is not valid UTF-8 ({exc})")
     if urls is not None:
         return _add_many(client, args, urls)
     if not args.url:
@@ -246,7 +250,7 @@ def cmd_add(client: RaindropClient, args: Any) -> int:
 def _collect_urls(args: Any) -> list[str] | None:
     """URLs for batch add from ``--file`` / ``--stdin``, or ``None`` for single."""
     if getattr(args, "stdin", False):
-        text = sys.stdin.read()
+        text = sys.stdin.buffer.read().decode("utf-8")
     elif getattr(args, "file", None):
         text = Path(args.file).read_text(encoding="utf-8")
     else:
@@ -294,40 +298,85 @@ def cmd_edit(client: RaindropClient, args: Any) -> int:
     )
 
 
-def cmd_rm(client: RaindropClient, args: Any) -> int:
-    if not args.ids and args.from_collection is None:
-        return _fail(
-            args, "provide raindrop id(s), or --from <collection> for scope mode"
+def _validate_bulk_target(args: Any) -> tuple[bool, str, str | None]:
+    """Validate id-mode vs ``--from`` scope-mode options for ``rm``/``mv``/``tag``.
+
+    Returns ``(is_scope, search, error_message)``. Keeping ``-s/--search`` as
+    ``None`` when omitted lets scope mode reject an explicitly blank or
+    whitespace-only filter (which would otherwise broaden to the whole
+    collection) while keeping omission as the deliberate unfiltered form.
+    """
+    from_col = getattr(args, "from_collection", None)
+    ids = getattr(args, "ids", None) or []
+    search = getattr(args, "search", None)
+    nested = bool(getattr(args, "nested", False))
+    permanent = bool(getattr(args, "permanent", False))
+
+    if not ids and from_col is None:
+        return (
+            False,
+            "",
+            "provide raindrop id(s), or --from <collection> for scope mode",
         )
-    # Scope mode: delete everything in a source collection (optionally filtered
-    # by search) in one batch call. The batch endpoint's path is a scope, so a
-    # real source collection is required (0 is unsupported for remove-many).
-    if getattr(args, "from_collection", None) is not None:
-        if args.ids:
-            return _fail(
-                args,
+
+    if from_col is not None:
+        if ids:
+            return (
+                True,
+                "",
                 "--from is scope mode and ignores explicit ids; pass ids or "
                 "--from, not both",
             )
-        if args.from_collection == 0:
+        if from_col == 0:
             # The batch endpoints reject 0 server-side (and a silent no-op is
             # worse than a loud error): catch it before the call.
-            return _fail(
-                args,
+            return (
+                True,
+                "",
                 "the batch endpoints do not support collection 0; "
                 "pass a real collection id (or -1/-99)",
             )
-        count = _scope_count(
-            client, args.from_collection, args.search or "", args.nested
-        )
+        if permanent:
+            return (
+                True,
+                "",
+                "--permanent is not supported with --from scope mode; "
+                "use explicit ids (or --from -99 to remove from Trash)",
+            )
+        if search is not None and not search.strip():
+            return (
+                True,
+                "",
+                "--search cannot be blank; omit -s/--search to target the "
+                "whole collection",
+            )
+        return True, search or "", None
+
+    # Id mode: scope-only flags would be silently ignored on single-item calls.
+    if search is not None:
+        return False, "", "-s/--search requires --from scope mode"
+    if nested:
+        return False, "", "-n/--nested requires --from scope mode"
+    return False, "", None
+
+
+def cmd_rm(client: RaindropClient, args: Any) -> int:
+    is_scope, search, err = _validate_bulk_target(args)
+    if err:
+        return _fail(args, err)
+    # Scope mode: delete everything in a source collection (optionally filtered
+    # by search) in one batch call. The batch endpoint's path is a scope, so a
+    # real source collection is required (0 is unsupported for remove-many).
+    if is_scope:
+        count = _scope_count(client, args.from_collection, search, args.nested)
         where = f"collection {args.from_collection}"
-        if args.search:
-            where += f" matching {args.search!r}"
+        if search:
+            where += f" matching {search!r}"
         refused = _confirmed(args, f"Remove {_scope_phrase(count)} in {where}?")
         if refused:
             return _fail(args, refused)
         n = client.delete_raindrops(
-            args.from_collection, search=args.search or "", nested=args.nested
+            args.from_collection, search=search, nested=args.nested
         )
         return _out(
             args,
@@ -386,30 +435,15 @@ def cmd_export(client: RaindropClient, args: Any) -> int:
 
 def cmd_mv(client: RaindropClient, args: Any) -> int:
     dest = args.collection
-    if not args.ids and args.from_collection is None:
-        return _fail(
-            args, "provide raindrop id(s), or --from <collection> for scope mode"
-        )
+    is_scope, search, err = _validate_bulk_target(args)
+    if err:
+        return _fail(args, err)
     # Scope mode: move everything in a source collection (optional search) at once.
-    if getattr(args, "from_collection", None) is not None:
-        if args.ids:
-            return _fail(
-                args,
-                "--from is scope mode and ignores explicit ids; pass ids or "
-                "--from, not both",
-            )
-        if args.from_collection == 0:
-            return _fail(
-                args,
-                "the batch endpoints do not support collection 0; "
-                "pass a real collection id (or -1/-99)",
-            )
-        count = _scope_count(
-            client, args.from_collection, args.search or "", args.nested
-        )
+    if is_scope:
+        count = _scope_count(client, args.from_collection, search, args.nested)
         where = f"collection {args.from_collection}"
-        if args.search:
-            where += f" matching {args.search!r}"
+        if search:
+            where += f" matching {search!r}"
         refused = _confirmed(
             args, f"Move {_scope_phrase(count)} from {where} into collection {dest}?"
         )
@@ -417,7 +451,7 @@ def cmd_mv(client: RaindropClient, args: Any) -> int:
             return _fail(args, refused)
         n = client.update_raindrops(
             args.from_collection,
-            search=args.search or "",
+            search=search,
             nested=args.nested,
             move_to=dest,
         )
@@ -442,21 +476,12 @@ def cmd_tag(client: RaindropClient, args: Any) -> int:
     remove = set(args.remove or [])
     if not (add or remove or args.clear):
         return _fail(args, "nothing to do: pass --add, --remove, or --clear")
+    is_scope, search, err = _validate_bulk_target(args)
+    if err:
+        return _fail(args, err)
 
     # Scope mode: append tags (or clear all) across a whole collection/search.
-    if getattr(args, "from_collection", None) is not None:
-        if args.ids:
-            return _fail(
-                args,
-                "--from is scope mode and ignores explicit ids; pass ids or "
-                "--from, not both",
-            )
-        if args.from_collection == 0:
-            return _fail(
-                args,
-                "the batch endpoints do not support collection 0; "
-                "pass a real collection id (or -1/-99)",
-            )
+    if is_scope:
         if remove:
             return _fail(
                 args,
@@ -464,12 +489,10 @@ def cmd_tag(client: RaindropClient, args: Any) -> int:
                 "`tags rm <tag>` to strip a tag from every raindrop",
             )
         new_tags: list[str] = [] if args.clear else add
-        count = _scope_count(
-            client, args.from_collection, args.search or "", args.nested
-        )
+        count = _scope_count(client, args.from_collection, search, args.nested)
         where = f"collection {args.from_collection}"
-        if args.search:
-            where += f" matching {args.search!r}"
+        if search:
+            where += f" matching {search!r}"
         # Appending tags is additive and cheap to undo; --clear destroys every
         # tag in scope, so only that branch asks.
         if args.clear:
@@ -480,7 +503,7 @@ def cmd_tag(client: RaindropClient, args: Any) -> int:
                 return _fail(args, refused)
         n = client.update_raindrops(
             args.from_collection,
-            search=args.search or "",
+            search=search,
             nested=args.nested,
             tags=new_tags,
         )

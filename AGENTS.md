@@ -450,10 +450,13 @@ grounded in the verified batch-scope quirk above):
 - The same commands in **scope mode** (`--from <collection>`, optional `-s
   <search>`, `-n`) use the **batch endpoints** to move/delete/tag *everything in
   a source collection* in one call. `--from` is required for scope (batch does
-  not accept `0`). Explicit ids and `--from` together are rejected as a usage
-  error: the batch endpoints scope to the path collection and ignore an id
-  list, so `rd rm 5 --from 111` would otherwise trash all of 111 and never
-  touch id 5.
+  not accept `0`). All three share `_validate_bulk_target` before any count or
+  write: explicit ids and `--from` are mutually exclusive (neither is also
+  rejected), `-s/--search` defaults to `None` so an explicitly blank or
+  whitespace-only search is rejected instead of broadening to the whole
+  collection (omission stays the unfiltered form), `-s/--search` and
+  `-n/--nested` are rejected in id mode, and `--permanent` on `rm` is rejected
+  in `--from` scope mode.
 - `rd tag` id-mode does precise add/remove/clear (it GETs current tags, computes
   the new set, PUTs). Scope-mode can only append (`--add`) or clear-all
   (`--clear`); to strip one tag everywhere use `rd tags rm <tag>`.
@@ -469,7 +472,7 @@ Note: values that start with `-` (the `-count`/`-title` sort keys) must use
 
 ## Exit codes
 
-`0` success, `1` handled error (`RaindropError`, filesystem/JSON-decode
+`0` success, `1` handled error (`RaindropError`, filesystem/UTF-8/JSON-decode
 failures at the command boundary, or a false `result`), `2` argparse usage
 error, `130` `KeyboardInterrupt`. Broken pipe exits `0` (clean `| head`).
 

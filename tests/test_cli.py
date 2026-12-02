@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import io
 import json
+import subprocess
+import sys
 
 import pytest
 
@@ -913,3 +916,207 @@ def test_dupes_reports_both_services(monkeypatch, capsys):
     assert doc["raindrop"][0]["url"] == "https://x.com/p"
     assert [i["_id"] for i in doc["raindrop"][0]["items"]] == [1, 2]
     assert doc["pinboard"] == []
+
+
+# -- bulk option validation (#1) ----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["rm", "12", "-s", "is:broken", "--json"],
+        ["rm", "12", "-s", "", "--json"],
+        ["rm", "12", "--nested", "--json"],
+        ["rm", "--from", "42", "--permanent", "-y", "--json"],
+        ["rm", "--from", "42", "-s", "", "-y", "--json"],
+        ["rm", "--from", "42", "-s", "   ", "-y", "--json"],
+        ["mv", "99", "12", "-s", "is:broken", "--json"],
+        ["mv", "99", "12", "--nested", "--json"],
+        ["mv", "99", "--from", "42", "-s", "", "-y", "--json"],
+        ["mv", "99", "--from", "42", "-s", "   ", "-y", "--json"],
+        ["tag", "--add", "foo", "--json"],
+        ["tag", "12", "-s", "is:broken", "--add", "foo", "--json"],
+        ["tag", "12", "--nested", "--add", "foo", "--json"],
+        ["tag", "--from", "42", "-s", "", "--add", "foo", "--json"],
+        ["tag", "--from", "42", "-s", "   ", "--add", "foo", "--json"],
+    ],
+)
+def test_bulk_commands_reject_invalid_mode_options(run, argv):
+    code, out, stub = run(
+        argv,
+        get_raindrops={"count": 2, "items": []},
+        delete_raindrop=True,
+        delete_raindrops=2,
+        update_raindrop={"_id": 12},
+        update_raindrops=2,
+    )
+    assert code == 1
+    doc = json.loads(out)
+    assert doc["error"]
+    assert stub.calls == []
+
+
+def test_rm_scope_filtered_and_unfiltered_controls(run):
+    # Filtered scope sends the search query through to both count and delete.
+    code, out, stub = run(
+        ["rm", "--from", "42", "-s", "is:broken", "-y", "--json"],
+        get_raindrops={"count": 2, "items": []},
+        delete_raindrops=2,
+    )
+    assert code == 0
+    assert json.loads(out) == {"modified": 2}
+    count_call = [c for c in stub.calls if c[0] == "get_raindrops"][0]
+    del_call = [c for c in stub.calls if c[0] == "delete_raindrops"][0]
+    assert count_call[2]["search"] == "is:broken"
+    assert del_call[2]["search"] == "is:broken"
+
+    # Omitting -s remains the deliberate unfiltered collection-wide form.
+    code, out, stub = run(
+        ["rm", "--from", "42", "-y", "--json"],
+        get_raindrops={"count": 2, "items": []},
+        delete_raindrops=2,
+    )
+    assert code == 0
+    del_call = [c for c in stub.calls if c[0] == "delete_raindrops"][0]
+    assert del_call[2]["search"] == ""
+
+
+def test_mv_and_tag_scope_filtered_and_unfiltered_controls(run):
+    code, out, stub = run(
+        ["mv", "99", "--from", "42", "-s", "is:broken", "-y", "--json"],
+        get_raindrops={"count": 2, "items": []},
+        update_raindrops=2,
+    )
+    assert code == 0
+    upd = [c for c in stub.calls if c[0] == "update_raindrops"][0]
+    assert upd[2]["search"] == "is:broken"
+
+    code, out, stub = run(
+        ["mv", "99", "--from", "42", "-y", "--json"],
+        get_raindrops={"count": 2, "items": []},
+        update_raindrops=2,
+    )
+    assert code == 0
+    upd = [c for c in stub.calls if c[0] == "update_raindrops"][0]
+    assert upd[2]["search"] == ""
+
+    code, out, stub = run(
+        ["tag", "--from", "42", "-s", "is:broken", "--add", "foo", "--json"],
+        get_raindrops={"count": 2, "items": []},
+        update_raindrops=2,
+    )
+    assert code == 0
+    upd = [c for c in stub.calls if c[0] == "update_raindrops"][0]
+    assert upd[2]["search"] == "is:broken"
+
+    code, out, stub = run(
+        ["tag", "--from", "42", "--add", "foo", "--json"],
+        get_raindrops={"count": 2, "items": []},
+        update_raindrops=2,
+    )
+    assert code == 0
+    upd = [c for c in stub.calls if c[0] == "update_raindrops"][0]
+    assert upd[2]["search"] == ""
+
+
+# -- batch add UTF-8 decode handling (#2) -------------------------------------
+
+
+def test_add_many_invalid_utf8_file_json_and_human(monkeypatch, tmp_path, capsys):
+    bad = tmp_path / "urls.txt"
+    bad.write_bytes(b"https://a.com\nhttps://example.test/\xff\n")
+
+    stub = StubClient(create_raindrops=[{"_id": 1}])
+    monkeypatch.setattr(cli.config, "resolve_token", lambda: "tok")
+    monkeypatch.setattr(cli, "RaindropClient", lambda *a, **k: stub)
+
+    code = cli.main(["--json", "add", "--file", str(bad)])
+    captured = capsys.readouterr()
+    assert code == 1
+    doc = json.loads(captured.out)
+    assert str(bad) in doc["error"]
+    assert "UTF-8" in doc["error"]
+    assert "Traceback" not in captured.err
+    assert stub.calls == []
+
+    code = cli.main(["add", "--file", str(bad)])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert captured.out == ""
+    assert str(bad) in captured.err
+    assert "UTF-8" in captured.err
+    assert "Traceback" not in captured.err
+    assert stub.calls == []
+
+
+def test_add_many_valid_utf8_file_control(run, tmp_path):
+    good = tmp_path / "urls.txt"
+    good.write_text("https://a.com\nhttps://example.test/café\n", encoding="utf-8")
+    code, out, stub = run(
+        ["--json", "add", "--file", str(good)],
+        create_raindrops=[{"_id": 1}, {"_id": 2}],
+    )
+    assert code == 0
+    assert [i["link"] for i in stub.calls[0][1][0]] == [
+        "https://a.com",
+        "https://example.test/café",
+    ]
+
+
+def test_add_many_invalid_utf8_stdin_json_and_human(monkeypatch, capsys):
+    stub = StubClient(create_raindrops=[{"_id": 1}])
+    monkeypatch.setattr(cli.config, "resolve_token", lambda: "tok")
+    monkeypatch.setattr(cli, "RaindropClient", lambda *a, **k: stub)
+
+    monkeypatch.setattr(
+        cli.commands.sys,
+        "stdin",
+        io.TextIOWrapper(
+            io.BytesIO(b"https://a.com\nhttps://example.test/\xff\n"),
+            encoding="utf-8",
+            errors="strict",
+        ),
+    )
+    code = cli.main(["--json", "add", "--stdin"])
+    captured = capsys.readouterr()
+    assert code == 1
+    doc = json.loads(captured.out)
+    assert "stdin" in doc["error"]
+    assert "UTF-8" in doc["error"]
+    assert "Traceback" not in captured.err
+    assert stub.calls == []
+
+    monkeypatch.setattr(
+        cli.commands.sys,
+        "stdin",
+        io.TextIOWrapper(
+            io.BytesIO(b"https://a.com\nhttps://example.test/\xff\n"),
+            encoding="utf-8",
+            errors="strict",
+        ),
+    )
+    code = cli.main(["add", "--stdin"])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert captured.out == ""
+    assert "stdin" in captured.err
+    assert "UTF-8" in captured.err
+    assert "Traceback" not in captured.err
+    assert stub.calls == []
+
+
+def test_add_many_rejects_invalid_utf8_from_a_pipe(monkeypatch):
+    monkeypatch.setenv("RAINDROP_TOKEN", "test-token")
+    monkeypatch.setenv("PYTHONUTF8", "1")
+    monkeypatch.delenv("PYTHONIOENCODING", raising=False)
+    result = subprocess.run(
+        [sys.executable, "-B", "-m", "rd_cli", "--json", "--dry-run", "add", "--stdin"],
+        input=b"https://a.com\nhttps://example.test/\xff\n",
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    error = json.loads(result.stdout)["error"]
+    assert "stdin" in error
+    assert "UTF-8" in error
+    assert result.stderr == b""

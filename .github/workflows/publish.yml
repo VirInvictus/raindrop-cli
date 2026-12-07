@@ -73,7 +73,7 @@ jobs:
           "$RUNNER_TEMP/package-smoke/bin/python" -m pip check
 
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
 
       # checkout rewrites refs/tags/vX to the resolved commit SHA even after
       # a full fetch (deadbeef-cui v2.0.1 precedent), so the annotated object

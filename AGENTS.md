@@ -6,7 +6,7 @@ service. This file documents both the Raindrop REST API and this codebase. Read
 it before changing API behavior or the command surface.
 
 The portfolio conventions in `~/.zcode/AGENTS.md` (the workspace core rules)
-and `~/.gitrepos/CLAUDE.md` (the repo catalog) apply. Where they conflict with
+and `~/.gitrepos/AGENTS.md` (the repo catalog) apply. Where they conflict with
 this file, this file wins for raindrop-cli.
 
 ## What this is

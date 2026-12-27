@@ -571,6 +571,10 @@ Project docs: `AGENTS.md` is the full Raindrop API reference and codebase map;
 `spec.md` is the CLI contract; `roadmap.md` tracks phases; `patchnotes.md` is the
 changelog. The version lives in a single `VERSION` file.
 
+## On the site
+
+The [raindrop-cli entry](https://virinvictus.github.io/codex/raindrop-cli/) in the Vir Invictus software catalogue.
+
 ## License
 
 MIT. See `LICENSE`.

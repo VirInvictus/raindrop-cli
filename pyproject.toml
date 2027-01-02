@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "raindrop-cli"
-description = "A stdlib-only command-line client for Raindrop.io and Pinboard, with two-way bookmark sync"
+description = "Dependency-free CLI and Python clients for Raindrop.io and Pinboard: bookmark and collection management, bulk organization, highlights, import/export, backups, JSON and previewable additive two-way sync."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"

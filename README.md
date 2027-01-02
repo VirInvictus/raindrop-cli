@@ -6,18 +6,15 @@
 
 # raindrop-cli
 
-A fast, dependency-free command-line client for [Raindrop.io](https://raindrop.io).
-Read, add, edit, reorganize, and remove your bookmarks (raindrops), collections,
-tags, and highlights from the terminal, with designed ANSI output for humans and
-`--json` for scripts and AI agents.
+raindrop-cli is a dependency-free command-line client and Python library for managing [Raindrop.io](https://raindrop.io) and [Pinboard](https://pinboard.in) bookmarks. Search and reorganize bookmarks, collections, tags and highlights; import bookmark exports, manage backups and preview bulk operations. Synchronize bookmarks between the two services through additive, URL-matched transfers that merge tags and notes without propagating deletions. Use human-readable terminal output, structured JSON or import the Python clients directly to build your own workflows.
 
 <p align="center">
   <img src="docs/screenshots/list.png" alt="raindrop-cli listing a collection: bookmark ids, titles, and URLs in designed ANSI colour, followed by account stats">
 </p>
 
 - **Zero runtime dependencies.** Pure Python standard library (`urllib`, `json`,
-  `tomllib`, `argparse`). Nothing to audit, nothing to break.
-- **Full API coverage.** Every practical Raindrop REST API v1 endpoint:
+  `tomllib`, `argparse`). No third-party runtime dependencies.
+- **Broad Raindrop API coverage.** Practical Raindrop REST API v1 endpoints:
   raindrops (single, bulk, upload, suggest, export), collections (including
   merge, reorder, clean, covers), tags, highlights, user (read and edit), stats,
   filters, import dedup, HTML-file import, and backups.
